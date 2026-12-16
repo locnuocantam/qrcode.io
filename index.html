@@ -1,1 +1,440 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phiếu yêu cầu in tem sản phẩm (Quét Camera)</title>
+  <style>
+    :root{font-family:Arial,Helvetica,sans-serif;color:#1b2430;background:#f5f7fa}
+    *{box-sizing:border-box}
+    body{margin:0;padding:20px 12px}
+    .wrap{max-width:1120px;margin:auto;background:white;padding:22px;border:1px solid #d9e1e8;border-radius:14px;box-shadow:0 3px 18px #0000000d}
+    h1{font-size:22px;margin:0 0 8px}
+    p{color:#5b6775;margin:0 0 18px;line-height:1.5}
+    .fields{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-bottom:16px}
+    label{font-size:13px;font-weight:bold;display:block;margin:0 0 6px}
+    input,select{font:inherit;padding:10px 11px;border:1px solid #b9c5d3;border-radius:8px;width:100%;background:white;color:#1a2530}
+    input:read-only{background:#f2f5f8;color:#576575}
+    table{width:100%;border-collapse:collapse;min-width:720px}
+    th{background:#f0f4f8;text-align:left;font-size:13px;padding:11px 8px}
+    td{padding:8px 5px;border-bottom:1px solid #e7ecf1}
+    th:nth-child(1){width:40px} th:nth-child(2){width:145px}
+    th:nth-child(4){width:100px}th:nth-child(5){width:150px}th:nth-child(6){width:65px}
+    .wrap-table{overflow:auto}
+    button{border:0;border-radius:8px;padding:11px 15px;font:inherit;font-weight:bold;cursor:pointer}
+    .btn-add{color:#1d4ed8;background:#eaf2ff}
+    .btn-submit{background:#1769ca;color:white}
+    .btn-del{background:#fff2f0;color:#b52e21;padding:9px 12px}
+    .btn-submit:disabled,.btn-add:disabled{opacity:.6;cursor:wait}
+    .bottom{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:18px}
+    .total{font-size:15px;font-weight:bold}
+    .status{margin-top:16px;padding:12px 14px;border-radius:8px;display:none;line-height:1.6}
+    .status.err{display:block;background:#fff1f1;color:#9a241b}
+    .status.ok{display:block;background:#e9f8ee;color:#146331}
+    .status.info{display:block;background:#edf4fd;color:#245083}
+    .hint{font-size:12px;color:#566274;margin-top:10px;line-height:1.55}
+    .price{font-size:12px;color:#4a596b;display:block;margin-top:4px}
+    .code{min-width:130px}
+    .code:focus{outline:2px solid #8bbcff;border-color:#1769ca}
+    .scan-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+    .btn-camera{background:#e7f0ff;color:#174f9c}
+    .camera-modal{display:none;position:fixed;inset:0;z-index:9999;background:#000a;padding:12px;align-items:center;justify-content:center}
+    .camera-modal.show{display:flex}
+    .camera-box{background:#fff;border-radius:14px;padding:15px;width:min(560px,100%);max-height:94vh;overflow:auto}
+    .camera-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+    .camera-head h2{font-size:18px;margin:0}
+    #cameraReader{width:100%;min-height:220px}
+    .camera-help{font-size:13px;color:#536174;line-height:1.5;margin:10px 0}
+    .btn-stop{background:#fff0ef;color:#a52c24}
+    @media(max-width:700px){.fields{grid-template-columns:1fr}.wrap{padding:15px}.camera-box{padding:12px}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Phiếu yêu cầu in tem sản phẩm</h1>
+  <p>Nhập mã hoặc quét mã QR/mã vạch và số lượng tem cần in. Tên sản phẩm, đơn vị tính, giá bán và giá khuyến mại được lấy từ danh mục quản lý. Bấm gửi chỉ lưu yêu cầu để quản lý duyệt. PDF sẽ được tạo sau khi quản lý đồng bộ giá bán và bấm Tạo PDF.</p>
+  <div class="fields">
+    <div><label for="shop">Tên quầy thuốc *</label><select id="shop"><option value="">Đang tải danh sách...</option></select></div>
+    <div><label for="date">Ngày gửi yêu cầu</label><input id="date" readonly></div>
+  </div>
+  <div class="scan-toolbar">
+    <button type="button" class="btn-camera" id="startCamera" onclick="startCameraScan()">📷 Quét liên tục bằng camera</button>
+  </div>
+  <div class="wrap-table"><table>
+    <thead><tr><th>STT</th><th>Mã sản phẩm *</th><th>Tên sản phẩm</th><th>ĐVT</th><th>Số lượng tem *</th><th>Xóa</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <div class="bottom">
+    <button type="button" class="btn-add" id="add" onclick="addRow()">+ Thêm sản phẩm</button>
+    <div class="total">Tổng số tem: <span id="count">0</span></div>
+    <button type="button" class="btn-submit" id="send" onclick="submitForm()">Gửi yêu cầu (chưa tạo PDF)</button>
+  </div>
+  <div class="hint">Bạn có thể nhập mã, dùng máy quét Bluetooth như trước hoặc bấm “Quét liên tục bằng camera” để quét nhiều sản phẩm liên tiếp bằng điện thoại. Mỗi mã QR/mã vạch được đọc sẽ so sánh trực tiếp với cột A (Mã sản phẩm) trong DANH_MUC; không sử dụng cột F. Tem 54 × 32 mm, khe 1 mm, tự chia trang A4.</div>
+  <div id="status" class="status" role="status"></div>
+</div>
 
+<div class="camera-modal" id="cameraModal" role="dialog" aria-modal="true" aria-label="Quét mã bằng camera">
+  <div class="camera-box">
+    <div class="camera-head">
+      <h2>Quét liên tục bằng camera</h2>
+      <button type="button" class="btn-stop" onclick="stopCameraScan()">Kết thúc quét</button>
+    </div>
+    <div id="cameraReader"></div>
+    <div class="camera-help" id="cameraHelp">Đưa mã QR hoặc mã vạch vào khung hình. Sau mỗi lần nhận diện, hệ thống tự tra cứu cột A của DANH_MUC rồi tiếp tục chờ mã tiếp theo.</div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+  const API_URL = 'DAN_LINK_WEB_APP_CUA_CHI_VAO_DAY';
+
+  let isBusy = false, maxRows = 100, maxLabels = 420;
+  let requestKey = createRequestKey();
+  const lookupStates = new WeakMap();
+
+  function createRequestKey() {
+    return 'tem_' + Date.now() + '_' + Math.random().toString(36).slice(2, 14);
+  }
+  function $(id) { return document.getElementById(id); }
+  function setStatus(msg, cls) {
+    const el = $('status');
+    el.className = 'status ' + cls;
+    el.textContent = '';
+    if (typeof msg === 'string') el.textContent = msg;
+    else el.appendChild(msg);
+  }
+
+  async function callApi(action, payloadObj) {
+    if (!API_URL || API_URL.includes('DAN_LINK_WEB_APP')) {
+      throw new Error('Chưa cấu hình API_URL Web App trong index.html.');
+    }
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ action }, payloadObj || {}))
+    });
+    if (!res.ok) throw new Error('Lỗi kết nối máy chủ (HTTP ' + res.status + ').');
+    const json = await res.json();
+    if (!json || !json.ok) throw new Error((json && json.error) || 'Thao tác thất bại.');
+    return json.data;
+  }
+
+  function refreshCount() {
+    let total = 0;
+    document.querySelectorAll('.qty').forEach(x => {
+      const n = Number(x.value);
+      if (Number.isInteger(n) && n > 0) total += n;
+    });
+    $('count').textContent = total;
+  }
+  function refreshIndexes() {
+    document.querySelectorAll('#rows tr').forEach((tr, i) => {
+      tr.querySelector('.num').textContent = i + 1;
+    });
+    refreshCount();
+  }
+
+  function addRow(afterTr, focusInput = true) {
+    if (document.querySelectorAll('#rows tr').length >= maxRows) {
+      setStatus('Chỉ được nhập tối đa ' + maxRows + ' dòng.', 'err');
+      return null;
+    }
+    const tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td class="num"></td>' +
+      '<td><input class="code" type="text" placeholder="Quét hoặc nhập mã" autocomplete="off" spellcheck="false"></td>' +
+      '<td><input class="name" type="text" readonly placeholder="Tự điền theo mã"><small class="price"></small></td>' +
+      '<td><input class="unit" type="text" readonly></td>' +
+      '<td><input class="qty" type="number" min="1" max="420" step="1" value="1"></td>' +
+      '<td><button type="button" class="btn-del">Xóa</button></td>';
+
+    tr.querySelector('.btn-del').addEventListener('click', () => {
+      tr.remove();
+      refreshIndexes();
+    });
+    tr.querySelector('.qty').addEventListener('input', refreshCount);
+
+    const code = tr.querySelector('.code');
+    code.addEventListener('input', () => {
+      lookupStates.delete(tr);
+      tr.querySelector('.name').value = '';
+      tr.querySelector('.unit').value = '';
+      tr.querySelector('.price').textContent = '';
+      tr.querySelector('.name').placeholder = 'Tự điền theo mã';
+    });
+    code.addEventListener('blur', () => lookup(tr, false));
+    code.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        lookup(tr, true);
+      }
+    });
+
+    if (afterTr && afterTr.parentNode) {
+      afterTr.parentNode.insertBefore(tr, afterTr.nextSibling);
+    } else {
+      $('rows').appendChild(tr);
+    }
+    refreshIndexes();
+    if (focusInput) code.focus();
+    return tr;
+  }
+
+  async function lookup(tr, advanceAfterLookup, onComplete) {
+    const input = tr.querySelector('.code');
+    const ma = input.value.trim();
+    const name = tr.querySelector('.name');
+    const unit = tr.querySelector('.unit');
+    const price = tr.querySelector('.price');
+    if (!ma) return;
+
+    let state = lookupStates.get(tr);
+    if (state && state.code === ma && state.pending) {
+      if (advanceAfterLookup) state.advance = true;
+      return;
+    }
+    if (state && state.code === ma && state.done) {
+      if (advanceAfterLookup && state.found && !state.advanced) {
+        state.advanced = true;
+        addRow(tr);
+      }
+      return;
+    }
+
+    state = { code: ma, pending: true, done: false, found: false, advance: !!advanceAfterLookup, advanced: false };
+    lookupStates.set(tr, state);
+    name.value = '';
+    unit.value = '';
+    price.textContent = '';
+    name.placeholder = 'Đang tra cứu...';
+
+    try {
+      const p = await callApi('lookup', { ma });
+      if (input.value.trim() !== ma) return;
+      state.pending = false;
+      state.done = true;
+      state.found = !!p && !!p.ten;
+      if (state.found) {
+        input.value = p.ma || ma;
+        name.value = p.ten || '';
+        unit.value = p.dvt || '';
+        price.textContent = p.dangKhuyenMai
+          ? 'Giá: ' + p.giaHienThi + ' → KM: ' + p.giaKmHienThi
+          : 'Giá: ' + p.giaHienThi;
+        name.placeholder = '';
+        if (state.advance && !state.advanced) {
+          state.advanced = true;
+          state.nextRow = addRow(tr, typeof onComplete !== 'function');
+        }
+        if (typeof onComplete === 'function') onComplete(true, p, state.nextRow || null);
+      } else {
+        name.value = '';
+        unit.value = '';
+        name.placeholder = 'Chưa có trong danh mục';
+        price.textContent = 'Không tìm thấy mã - kiểm tra DANH_MUC';
+        if (state.advance) input.focus();
+        if (typeof onComplete === 'function') onComplete(false, null);
+      }
+    } catch (err) {
+      if (input.value.trim() !== ma) return;
+      state.pending = false;
+      state.done = true;
+      state.found = false;
+      name.placeholder = 'Lỗi tra cứu';
+      price.textContent = err.message || String(err);
+      if (state.advance) input.focus();
+      if (typeof onComplete === 'function') onComplete(false, null);
+    }
+  }
+
+  let cameraScanner = null, cameraBusy = false, cameraAwaitingClear = false, cameraTargetRow = null, cameraRunning = false;
+
+  async function startCameraScan() {
+    if (cameraRunning) return;
+    if (typeof Html5Qrcode === 'undefined') {
+      setStatus('Không tải được thư viện quét mã. Kiểm tra Internet rồi tải lại trang.', 'err');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('Trình duyệt không hỗ trợ camera hoặc chưa cấp quyền camera.', 'err');
+      return;
+    }
+    const lastRow = $('rows').querySelector('tr:last-child');
+    cameraTargetRow = lastRow || addRow();
+    if (!cameraTargetRow) return;
+
+    $('cameraModal').classList.add('show');
+    $('cameraHelp').textContent = 'Đang khởi động camera sau của điện thoại...';
+    cameraBusy = false;
+    cameraAwaitingClear = false;
+
+    const formats = [
+      Html5QrcodeSupportedFormats.QR_CODE,
+      Html5QrcodeSupportedFormats.EAN_13,
+      Html5QrcodeSupportedFormats.EAN_8,
+      Html5QrcodeSupportedFormats.UPC_A,
+      Html5QrcodeSupportedFormats.UPC_E,
+      Html5QrcodeSupportedFormats.CODE_128,
+      Html5QrcodeSupportedFormats.CODE_39,
+      Html5QrcodeSupportedFormats.ITF,
+      Html5QrcodeSupportedFormats.DATA_MATRIX,
+      Html5QrcodeSupportedFormats.PDF_417,
+      Html5QrcodeSupportedFormats.AZTEC
+    ];
+
+    cameraScanner = new Html5Qrcode('cameraReader', { formatsToSupport: formats });
+    try {
+      await cameraScanner.start(
+        { facingMode: 'environment' },
+        {
+          fps: 12,
+          qrbox: (w, h) => ({
+            width: Math.max(180, Math.min(Math.floor(w * 0.88), 420)),
+            height: Math.max(120, Math.min(Math.floor(h * 0.42), 220))
+          }),
+          aspectRatio: 1.0
+        },
+        decodedText => handleCameraDecoded(decodedText),
+        () => { if (cameraAwaitingClear) cameraAwaitingClear = false; }
+      );
+      cameraRunning = true;
+      $('cameraHelp').textContent = 'Camera đang hoạt động. Đưa mã vào khung hình; quét xong một sản phẩm sẽ tự tra cứu và chuyển sang chờ sản phẩm tiếp theo. Bấm “Kết thúc quét” khi hoàn tất.';
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      $('cameraHelp').textContent = 'Không mở được camera: ' + msg + '. Hãy cho phép Chrome sử dụng camera và thử lại.';
+      setStatus('Không mở được camera. Kiểm tra quyền Camera trên Chrome.', 'err');
+      cameraScanner = null;
+      cameraRunning = false;
+    }
+  }
+
+  function handleCameraDecoded(decodedText) {
+    if (cameraBusy || cameraAwaitingClear || !cameraRunning) return;
+    const ma = String(decodedText || '').trim();
+    if (!ma) return;
+    cameraBusy = true;
+    cameraAwaitingClear = true;
+    try { cameraScanner.pause(true); } catch (e) {}
+
+    let row = cameraTargetRow;
+    if (!row || !row.isConnected) row = $('rows').querySelector('tr:last-child');
+    if (!row) row = addRow();
+    if (!row) { stopCameraScan(); return; }
+
+    const input = row.querySelector('.code');
+    input.value = ma;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    $('cameraHelp').textContent = 'Đã đọc mã ' + ma + '. Đang tìm trong cột A của DANH_MUC...';
+
+    lookup(row, true, (found, product, nextRow) => {
+      if (found) {
+        cameraTargetRow = nextRow;
+        if (!cameraTargetRow) {
+          $('cameraHelp').textContent = 'Đã đạt giới hạn ' + maxRows + ' dòng. Camera sẽ kết thúc.';
+          setStatus('Đã đạt giới hạn số dòng của phiếu.', 'err');
+          stopCameraScan();
+          return;
+        }
+        $('cameraHelp').textContent = 'Đã nhận: ' + (product.ma || ma) + ' – ' + (product.ten || '') + '. Đưa mã tiếp theo vào camera.';
+        setStatus('Đã nhận sản phẩm ' + (product.ma || ma) + '. Tiếp tục quét sản phẩm kế tiếp.', 'ok');
+      } else {
+        cameraTargetRow = row;
+        $('cameraHelp').textContent = 'Không tìm thấy mã ' + ma + ' trong cột A DANH_MUC. Hãy đưa lại mã đúng hoặc kết thúc quét.';
+        setStatus('Không tìm thấy mã ' + ma + ' trong cột A của DANH_MUC.', 'err');
+      }
+      cameraBusy = false;
+      if (cameraRunning && cameraScanner) {
+        try { cameraScanner.resume(); } catch (e) {}
+      }
+    });
+  }
+
+  async function stopCameraScan() {
+    cameraRunning = false;
+    cameraBusy = false;
+    cameraAwaitingClear = false;
+    const scanner = cameraScanner;
+    cameraScanner = null;
+    if (scanner) {
+      try { if (scanner.isScanning) await scanner.stop(); } catch (e) {}
+      try { scanner.clear(); } catch (e) {}
+    }
+    $('cameraReader').innerHTML = '';
+    $('cameraModal').classList.remove('show');
+    cameraTargetRow = null;
+  }
+
+  async function initForm() {
+    setStatus('Đang tải danh sách quầy thuốc...', 'info');
+    try {
+      const conf = await callApi('init');
+      maxRows = conf.maxRows || 100;
+      maxLabels = conf.maxLabels || 420;
+      $('date').value = conf.date || '';
+      $('shop').innerHTML = '';
+      $('shop').appendChild(new Option('-- Chọn quầy thuốc --', ''));
+      (conf.shops || []).forEach(name => $('shop').appendChild(new Option(name, name)));
+      if (!(conf.shops || []).length) {
+        setStatus('Chưa có quầy thuốc. Người quản lý cần nhập danh sách vào QUAY_THUOC.', 'err');
+      } else {
+        $('status').style.display = 'none';
+      }
+      addRow();
+    } catch (err) {
+      setStatus(err.message || String(err), 'err');
+    }
+  }
+
+  async function submitForm() {
+    if (isBusy) return;
+    const shop = $('shop').value;
+    if (!shop) { setStatus('Hãy chọn quầy thuốc.', 'err'); return; }
+
+    const items = [];
+    let count = 0;
+    for (const [i, tr] of [...document.querySelectorAll('#rows tr')].entries()) {
+      const ma = tr.querySelector('.code').value.trim();
+      const qty = tr.querySelector('.qty').value.trim();
+      if (!ma) continue;
+      if (!/^[0-9]+$/.test(qty) || Number(qty) < 1) {
+        setStatus('Dòng ' + (i + 1) + ': số tem phải là số nguyên dương.', 'err');
+        return;
+      }
+      count += Number(qty);
+      items.push({ ma: ma, soTem: qty });
+    }
+    if (!items.length) { setStatus('Hãy nhập ít nhất một mã sản phẩm.', 'err'); return; }
+    if (count > maxLabels) {
+      setStatus('Tối đa ' + maxLabels + ' tem một lần gửi.', 'err');
+      return;
+    }
+
+    isBusy = true;
+    $('send').disabled = true;
+    $('add').disabled = true;
+    setStatus('Đang lưu yêu cầu, chưa tạo PDF. Không nhấn gửi lần nữa.', 'info');
+
+    try {
+      const result = await callApi('submit', { payload: { quay: shop, requestKey: requestKey, items: items } });
+      const box = document.createElement('div');
+      const msg = document.createElement('div');
+      msg.textContent = 'Đã lưu yêu cầu ' + result.requestId + ' của ' + result.quay +
+        ' (' + result.totalLabels + ' tem). Trạng thái: CHỜ TẠO PDF. Quản lý sẽ đồng bộ giá và in sau.';
+      box.appendChild(msg);
+      setStatus(box, 'ok');
+      requestKey = createRequestKey();
+      $('rows').innerHTML = '';
+      addRow();
+    } catch (err) {
+      setStatus('Gửi chưa thành công: ' + (err.message || String(err)), 'err');
+    } finally {
+      isBusy = false;
+      $('send').disabled = false;
+      $('add').disabled = false;
+    }
+  }
+
+  initForm();
+</script>
+</body>
+</html>
